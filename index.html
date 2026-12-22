@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="通り数">
+<meta name="theme-color" content="#1d6b3f">
+<title>競馬 通り数計算</title>
+<style>
+:root{--ng:#c0392b;--bg:#f4f5f2;--card:#fff;--fg:#1c241e;--sub:#667067;--line:#d5dad3;--ac:#1d6b3f;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--ng:#ff7b6b;--bg:#121613;--card:#1c221e;--fg:#eef2ee;--sub:#9aa59c;--line:#323b34;--ac:#4cb277;--on:#08150d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding:12px 12px 230px;max-width:520px;margin:auto}
+h1{font-size:19px;margin:4px 0}small{color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px}
+button{min-height:40px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:700}
+.seg{display:flex;gap:6px;margin-top:6px}.seg button{flex:1;padding:0 4px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
+.head{display:flex;justify-content:space-between;align-items:center}
+.head button{min-height:32px;padding:0 10px;margin-left:6px;font-size:13px}
+.res{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:2px solid var(--ac);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.res>div{max-width:496px;margin:auto}
+.row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.row b{font-size:30px;font-variant-numeric:tabular-nums}
+select,input{padding:6px 8px}input{width:90px;text-align:right}
+[hidden]{display:none!important}
+.f{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;align-items:center}
+.f input,.f select{width:100%;min-height:40px;text-align:left}
+.wide{width:100%;margin-top:10px}
+.item{margin-top:8px}.item div{margin-bottom:4px;overflow-wrap:anywhere}.item button{padding:0 14px;margin-right:8px}
+.done{opacity:.55}
+.cb{display:flex;gap:6px;align-items:center;margin-top:6px}.cb span{flex:1}.cb input{width:96px}
+.item .cb button{min-height:36px;padding:0 10px;margin:0}.detail{margin-top:8px}
+.gh{margin-top:14px;background:var(--bg)}.pm{font-weight:700;margin-top:6px}.pm.ok{color:var(--ac)}.pm.ng{color:var(--ng)}
+.add{min-height:32px;padding:0 10px;margin-left:8px;font-size:13px}
+</style></head><body>
+<h1>競馬 通り数計算</h1><small>v1.0.0（2026-12-22）</small>
+<div class="card" id="raceCard">
+<div class="head"><b id="rsum"></b><span><button class="add" id="rprev">◀</button><button class="add" id="rnext">次のR ▶</button><button class="add" id="rtog">変更</button></span></div>
+<div class="f" id="rbody" hidden style="margin-top:8px">
+<label for="date">開催日</label><input id="date" type="date">
+<label for="place">競馬場</label><select id="place"></select>
+<label for="race">レース</label><select id="race"></select>
+<label for="rname">レース名</label><input id="rname" placeholder="例：有馬記念">
+</div>
+<div id="qmsg" style="margin-top:6px"></div>
+</div>
+<div class="seg" id="tabs"></div>
+<div id="calcView">
+<div class="card">
+<div class="head"><span>出走頭数</span><select id="n"></select></div>
+<div class="seg" id="kind"></div>
+<div class="seg" id="mode"></div>
+<div id="help" style="margin-top:8px"><small></small></div>
+</div>
+<div id="rows"></div>
+<div class="card head"><span>1点の金額（円）</span><input id="yen" type="number" min="100" step="100" value="100" inputmode="numeric"></div>
+<div class="res"><div id="out"></div></div>
+</div>
+<div id="listView" hidden>
+<small>手入力で追加（レース情報は一番上の欄）</small>
+<div class="card f" style="margin-top:6px">
+<label for="heads">頭数</label><select id="heads"></select>
+<label for="type">式別</label><select id="type"></select>
+<label for="buy">買い目</label><input id="buy" placeholder="例：1着3 → 2・3着 全頭">
+<label for="pts">点数</label><input id="pts" type="number" min="1" inputmode="numeric">
+<label for="price">1点（円）</label><input id="price" type="number" min="100" step="100" inputmode="numeric">
+<label for="memo">メモ</label><input id="memo" placeholder="任意">
+</div>
+<button class="wide" id="save" aria-pressed="true">手入力で追加</button>
+<div id="rinfo" style="margin-top:8px"></div>
+<small id="msg"></small>
+<div class="card head"><span>1レースの予算（初期値）</span><input id="defb" type="number" min="0" step="1000" inputmode="numeric" placeholder="未設定"></div>
+<div class="card head"><span id="sum"></span><button id="copy" class="add">コピー</button></div>
+<div id="items"></div>
+</div>
+<div id="ov" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9;overflow:auto;padding:12px;text-align:center">
+<p style="color:#fff;margin:4px 0 8px">画像を長押しして「写真に保存」</p><img id="ovimg" alt="購入内容" style="max-width:100%;background:#fff"><button id="ovs" class="wide" style="margin-bottom:8px">共有・保存（写真アプリへ）</button><button id="ovx" class="wide">閉じる</button></div>
+<script>
+const $=id=>document.getElementById(id);
+let LAST={};
+let saved=null;try{saved=JSON.parse(localStorage.getItem('keiba-state'))}catch(e){}
+const S=Object.assign({n:18,k:3,mode:'f',sel:{},yen:100},saved||{});
+const saveS=()=>{try{localStorage.setItem('keiba-state',JSON.stringify(S))}catch(e){}};
+addEventListener('pagehide',saveS);document.addEventListener('visibilitychange',saveS);
+const LABEL={f:k=>k===3?['1着（1頭目）','2着（2頭目）','3着（3頭目）']:k===2?['1着（1頭目）','2着（2頭目）']:['馬番'],b:()=>['ボックスにする馬'],n:k=>k===3?['軸（1頭か2頭）','相手']:['軸（1頭）','相手']};
+const HELP={f:'「1着固定」は1着で1頭だけ選びます。「2着固定」は2着で1頭だけ。連複は着順を無視して、重複を除いた組数です。',b:'選んだ馬の全ての組み合わせです。',n:'軸は必ず絡む馬です。連単は着順を入れ替える「マルチ」の点数です。'};
+const cur=()=>LABEL[S.mode](S.k).map((_,i)=>{const key=S.mode+i;return S.sel[key]||(S.sel[key]=[])});
+function seg(id,items,val,set){$(id).replaceChildren(...items.map(([v,t])=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',v===val);b.onclick=()=>{set(v);draw()};return b}))}
+function draw(){
+ seg('kind',[[3,'3連（単・複）'],[2,'2連（馬単・馬連）'],[1,'単複']],S.k,v=>S.k=v);
+ if(S.k===1)S.mode='f';$('mode').hidden=S.k===1;
+ seg('mode',[['f','フォーメーション'],['b','ボックス'],['n','軸流し']],S.mode,v=>S.mode=v);
+ $('help').firstChild.textContent=S.k===1?'買いたい馬を選びます。単勝・複勝とも1頭1点です。':HELP[S.mode];
+ const sel=cur();
+ $('rows').replaceChildren(...LABEL[S.mode](S.k).map((name,i)=>{
+  const a=sel[i];
+  const axis=S.mode==='n'&&i===0, max=axis?S.k-1:S.n;
+  const card=document.createElement('div');card.className='card';
+  card.innerHTML='<div class="head"><b></b><span></span></div><div class="grid"></div>';
+  card.querySelector('b').textContent=name+'：'+a.length+'頭';
+  const tools=card.querySelector('span');
+  const tool=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{fn();draw()};tools.append(b)};
+  if(!axis)tool('全頭',()=>{a.length=0;for(let h=1;h<=S.n;h++)if(!(S.mode==='n'&&sel[0].includes(h)))a.push(h)});
+  tool('消す',()=>a.length=0);
+  for(let h=1;h<=S.n;h++){
+   const b=document.createElement('button');b.textContent=h;b.setAttribute('aria-pressed',a.includes(h));
+   b.onclick=()=>{const j=a.indexOf(h);
+    if(j>=0)a.splice(j,1);else{if(a.length>=max){if(!axis)return;a.shift()}a.push(h);
+     if(S.mode==='n'){const o=sel[1-i],x=o.indexOf(h);if(x>=0)o.splice(x,1)}}
+    draw()};
+   card.querySelector('.grid').append(b)}
+  return card}));
+ calc()}
+function calc(){
+ saveS();
+ const sel=cur(),k=S.k,tan=new Set(),fuku=new Set();
+ const add=t=>{tan.add(t.join('-'));fuku.add([...t].sort((x,y)=>x-y).join('-'))};
+ const all=(pools,ok)=>{const go=t=>{if(t.length===k){if(ok(t))add(t);return}for(const h of pools[t.length])if(!t.includes(h))go([...t,h])};go([])};
+ if(S.mode==='f')all(sel,()=>true);
+ else if(S.mode==='b')all(Array(k).fill(sel[0]),()=>true);
+ else{const [ax,op]=sel;if(ax.length){const p=[...ax,...op];all(Array(k).fill(p),t=>ax.every(h=>t.includes(h)))}}
+ const yen=Math.max(0,+S.yen||0),f=x=>x.toLocaleString('ja-JP');
+ const names=k===3?[['3連単',tan],['3連複',fuku]]:k===2?[['馬単',tan],['馬連',fuku],['ワイド',fuku]]:[['単勝',tan],['複勝',fuku]];
+ LAST=Object.fromEntries(names);
+ $('out').innerHTML=names.map(([t,s])=>`<div class="row"><span>${t}${S.mode==='n'&&s===tan?'（マルチ）':''}</span><span><b>${f(s.size)}</b> 通り　<small>${f(s.size*yen)}円</small><button class="add" data-t="${t}" data-p="${s.size}" ${s.size?'':'disabled'}>＋登録</button></span></div>`).join('');
+ $('out').querySelectorAll?.('button').forEach(b=>b.onclick=()=>quickAdd(b.dataset.t))}
+for(let i=2;i<=18;i++)$('n').add(new Option(i+'頭',i));
+$('n').value=S.n;$('yen').value=S.yen;
+$('n').onchange=e=>{S.n=+e.target.value;for(const a of Object.values(S.sel))a.splice(0,a.length,...a.filter(h=>h<=S.n));draw()};
+$('yen').oninput=e=>{S.yen=e.target.value;calc()};
+draw();
+const KEY='keiba-list';
+let list=[];try{list=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(list))}catch(e){$('msg').textContent='この端末に保存できませんでした。閉じると消えます。'}};
+const FIELDS=['date','place','race','rname','heads','type','buy','memo','pts','price'];
+const opt=(id,a)=>a.forEach(([v,t])=>$(id).add(new Option(t,v)));
+opt('place','札幌 函館 福島 新潟 東京 中山 中京 京都 阪神 小倉 門別 盛岡 水沢 浦和 船橋 大井 川崎 金沢 笠松 名古屋 園田 姫路 高知 佐賀 帯広 その他'.split(' ').map(x=>[x,x]));
+opt('race',[...Array(12)].map((_,i)=>[i+1+'R',i+1+'R']));
+opt('heads',[...Array(17)].map((_,i)=>[i+2,i+2+'頭']));
+opt('type','3連単 3連複 馬単 馬連 ワイド 枠連 単勝 複勝'.split(' ').map(x=>[x,x]));
+const now=new Date(),pad=x=>String(x).padStart(2,'0');
+S.form=Object.assign({date:`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`,place:'中山',race:'11R',rname:'',heads:18,type:'3連単',buy:'',memo:'',pts:1,price:100},S.form);
+const fill=()=>{FIELDS.forEach(i=>$(i).value=S.form[i]);rinfo();raceSum()};
+function raceSum(){const f=S.form;$('rsum').textContent=`${f.date.slice(5)} ${f.place}${f.race} ${f.rname}`;$('rbody').hidden=!S.raceOpen;$('rtog').textContent=S.raceOpen?'閉じる':'変更'}
+FIELDS.forEach(i=>$(i).oninput=()=>{S.form[i]=$(i).value;if(i==='buy'||i==='pts')S.pending=null;rinfo();raceSum();saveS()});
+function tab(){seg('tabs',[['c','通り数計算'],['l','購入リスト（'+list.length+'）']],S.tab||'c',v=>{S.tab=v;queueMicrotask(tab);scrollTo(0,0)});$('calcView').hidden=S.tab==='l';$('listView').hidden=S.tab!=='l'}
+let B={def:0,by:{}},HEADS={};try{B=Object.assign(B,JSON.parse(localStorage.getItem('keiba-budget')))}catch(e){}
+const saveB=()=>{try{localStorage.setItem('keiba-budget',JSON.stringify(B))}catch(e){}};
+const rkey=x=>`${x.date}|${x.place}|${x.race}`;
+const budgetOf=k=>k in B.by?B.by[k]:B.def;
+const spent=k=>list.filter(x=>rkey(x)===k).reduce((s,x)=>s+amt(x),0);
+const pm=d=>`${d<0?'−':'+'}${yen(Math.abs(d))}${d<0?'（オーバー）':''}`;
+function refreshDiff(){for(const k in HEADS){const b=budgetOf(k),u=spent(k),el=HEADS[k];
+ if(!(b>0)){el.textContent=`買い目計 ${yen(u)}（予算未設定）`;el.className='';continue}
+ const d=b-u;el.textContent=`買い目計 ${yen(u)} ／ 予算 ${yen(b)} → 残り ${pm(d)}`;el.className=d<0?'pm ng':'pm ok'}}
+function rinfo(){const f=S.form,k=rkey(f),b=budgetOf(k),u=spent(k),now=(+f.pts||0)*(+f.price||0),el=$('rinfo');
+ if(!(b>0)){el.textContent=`${f.place}${f.race}：予算未設定（登録済 ${yen(u)}）`;el.className='';return}
+ const d=b-u-now;el.textContent=`${f.place}${f.race}：予算 ${yen(b)} − 登録済 ${yen(u)} − 今回 ${yen(now)} ＝ 残り ${pm(d)}`;el.className=d<0?'pm ng':'pm ok'}
+function header(k,x){const c=document.createElement('div');c.className='card gh';
+ const t=document.createElement('b');t.textContent=`${x.date} ${x.place}${x.race} ${x.rname}`;
+ const row=document.createElement('div');row.className='cb';
+ const l=document.createElement('span');l.textContent='このレースの予算';
+ const inp=document.createElement('input');inp.type='number';inp.min=0;inp.step=1000;inp.setAttribute('inputmode','numeric');inp.placeholder=B.def?String(B.def):'未設定';
+ if(k in B.by)inp.value=B.by[k];
+ const out=document.createElement('div');HEADS[k]=out;
+ inp.oninput=()=>{if(inp.value==='')delete B.by[k];else B.by[k]=Math.max(0,+inp.value||0);saveB();refreshDiff();rinfo()};
+ const ib=document.createElement('button');ib.className='add';ib.textContent='このレースを1枚の画像に';ib.style.margin='8px 0 0';
+ ib.onclick=()=>{$('ovimg').src=makeRaceImage(list.filter(y=>rkey(y)===k));$('ov').hidden=false};
+ row.append(l,inp);c.append(t,row,out,ib);return c}
+const yen=x=>x.toLocaleString('ja-JP')+'円';
+const pts=x=>x.combos?x.combos.length:x.pts;
+const amt=x=>x.combos?x.combos.reduce((s,c)=>s+c[1],0):x.pts*x.price;
+const stamp=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const text=(x,full)=>`${x.date} ${x.place}${x.race} ${x.rname}（${x.heads}頭）\n${x.type} ${x.buy}　${pts(x)}点 計${yen(amt(x))}`+(x.memo?'\nメモ：'+x.memo:'')+(full&&x.combos?'\n'+x.combos.map(c=>`${c[0]}=${c[1]}`).join(' '):'');
+const sumText=()=>{refreshDiff();const t=a=>a.reduce((s,x)=>s+amt(x),0);$('sum').textContent=`合計 ${yen(t(list))}（未購入 ${yen(t(list.filter(x=>!x.done)))}）`};
+function wrap(g,s,w){const out=[];let l='';for(const ch of s){if(g.measureText(l+ch).width>w){out.push(l);l=ch}else l+=ch}if(l)out.push(l);return out}
+function makeImage(x){
+ const c=document.createElement('canvas'),W=720,P=28,g=c.getContext('2d'),F='"Hiragino Sans","Noto Sans JP",sans-serif';
+ g.font='24px '+F;
+ const info=[`開催日 ${x.date}　${x.heads}頭立て`,`登録日時 ${x.at||'-'}`,...(budgetOf(rkey(x))>0?[`予算 ${yen(budgetOf(rkey(x)))}　残り ${pm(budgetOf(rkey(x))-spent(rkey(x)))}`]:[]),`式別 ${x.type}`,...wrap(g,'買い目 '+x.buy,W-P*2),...(x.memo?wrap(g,'メモ '+x.memo,W-P*2):[])];
+ const rows=x.combos?Math.ceil(x.combos.length/3):0;
+ const H=P+44+(x.rname?44:0)+16+info.length*36+(rows?24+rows*34:0)+70;
+ c.width=W;c.height=H;
+ g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#1d6b3f';g.fillRect(0,0,W,12);
+ g.fillStyle='#111';let y=P+44;
+ g.font='bold 44px '+F;g.fillText(`${x.place} ${x.race}`,P,y);
+ if(x.rname){y+=44;g.font='bold 28px '+F;g.fillText(x.rname,P,y)}
+ g.font='24px '+F;y+=16;
+ info.forEach(s=>{y+=36;g.fillText(s,P,y)});
+ if(rows){y+=24;g.font='21px '+F;x.combos.forEach((k,i)=>g.fillText(`${k[0]}  ${k[1]}円`,P+(i%3)*220,y+(Math.floor(i/3)+1)*34));y+=rows*34}
+ y+=44;g.font='bold 30px '+F;
+ g.fillText(x.combos?`${pts(x)}点　合計 ${yen(amt(x))}`:`${x.pts}点×${yen(+x.price)}　合計 ${yen(amt(x))}`,P,y);
+ return c.toDataURL('image/png')}
+const circ=n=>n<=10?String.fromCodePoint(0x2775+n):n<=20?String.fromCodePoint(0x24EB+n-11):String(n);
+const cs=a=>a.map(circ).join('');
+function fmtBuy(x){const s=x.sel;if(!s)return x.buy;
+ if(s.mode==='b')return cs(s.g[0]);
+ if(s.mode==='n')return '軸'+cs(s.g[0])+'ー'+cs(s.g[1])+(x.type==='3連単'||x.type==='馬単'?'（マルチ）':'');
+ return s.g.map(cs).join('ー')}
+const ttl=x=>x.type+(x.sel&&x.sel.mode==='b'?'BOX':x.sel&&x.sel.mode==='n'?'軸流し':'');
+function amtLines(x){
+ if(!x.combos)return [(x.pts===1?'':'各')+yen(+x.price)];
+ const m={};x.combos.forEach(c=>m[c[1]]=(m[c[1]]||0)+1);const ks=Object.keys(m).map(Number).sort((a,b)=>b-a);
+ if(!ks.length)return ['0点'];
+ if(ks.length===1)return [(x.combos.length===1?'':'各')+yen(ks[0])];
+ return ks.map(a=>`${yen(a)}×${m[a]}点`)}
+function makeRaceImage(items){
+ const c=document.createElement('canvas'),W=720,P=28,g=c.getContext('2d'),F='"Hiragino Sans","Noto Sans JP",sans-serif';
+ const f0=items[0],k=rkey(f0),b=budgetOf(k),u=spent(k),LW=440;
+ const groups=[];items.forEach(x=>{const t=ttl(x);let q=groups.find(z=>z.t===t);if(!q){q={t,rows:[]};groups.push(q)}q.rows.push(x)});
+ g.font='bold 30px '+F;
+ const lay=groups.map(q=>({t:q.t,rows:q.rows.map(x=>({x,buy:wrap(g,fmtBuy(x),LW),amts:amtLines(x)}))}));
+ g.font='21px '+F;lay.forEach(q=>q.rows.forEach(r=>r.memo=r.x.memo?wrap(g,'メモ '+r.x.memo,W-P*2):[]));
+ const info=[`${f0.date}　${f0.heads}頭立て`,`作成 ${stamp()}`];
+ const rowH=r=>Math.max(r.buy.length,r.amts.length)*38+30+r.memo.length*26+16;
+ let H=P+44+(f0.rname?44:0)+16+info.length*34+16;
+ lay.forEach(q=>{H+=46;q.rows.forEach(r=>H+=rowH(r))});
+ H+=20+54+(b>0?44:0)+24;
+ c.width=W;c.height=H;
+ g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#1d6b3f';g.fillRect(0,0,W,12);
+ g.fillStyle='#111';let y=P+44;
+ g.font='bold 44px '+F;g.fillText(`${f0.place} ${f0.race}`,P,y);
+ if(f0.rname){y+=44;g.font='bold 28px '+F;g.fillText(f0.rname,P,y)}
+ g.font='22px '+F;g.fillStyle='#555';y+=16;
+ info.forEach(s=>{y+=34;g.fillText(s,P,y)});
+ y+=16;
+ lay.forEach(q=>{
+  g.fillStyle='#e3efe8';g.fillRect(P-8,y+4,W-P*2+16,38);g.fillStyle='#1d6b3f';g.font='bold 25px '+F;g.fillText(q.t,P,y+32);y+=46;
+  q.rows.forEach(r=>{
+   const top=y;g.fillStyle='#111';g.font='bold 30px '+F;
+   r.buy.forEach((s,i)=>g.fillText(s,P,top+30+i*38));
+   g.textAlign='right';r.amts.forEach((s,i)=>g.fillText(s,W-P,top+30+i*38));g.textAlign='left';
+   let yy=top+Math.max(r.buy.length,r.amts.length)*38+18;
+   g.font='21px '+F;g.fillStyle='#666';g.fillText(`${pts(r.x)}点　計 ${yen(amt(r.x))}`,P,yy);
+   r.memo.forEach((s,i)=>{yy+=26;g.fillText(s,P,yy)});
+   y+=rowH(r);g.fillStyle='#ddd';g.fillRect(P,y-6,W-P*2,1)})});
+ y+=20;g.fillStyle='#111';g.font='bold 32px '+F;
+ g.fillText(`合計 ${items.reduce((s,x)=>s+pts(x),0)}点　${yen(u)}`,P,y+34);
+ if(b>0){const d=b-u;g.fillStyle=d<0?'#c0392b':'#1d6b3f';g.font='bold 26px '+F;g.fillText(`予算 ${yen(b)}　残り ${pm(d)}`,P,y+78)}
+ return c.toDataURL('image/png')}
+function editPanel(x){
+ const d=document.createElement('div');d.className='card f detail';d.style.background='var(--bg)';
+ const opts=id=>[...$(id).options].map(o=>[o.value,o.text]);
+ const add=(label,key,make,num)=>{const l=document.createElement('label');l.textContent=label;const e=make();e.value=x[key]??'';
+  e.onchange=()=>{const v=num?+e.value:e.value;if(num&&!(v>=(key==='pts'?1:key==='price'?100:0))){e.value=x[key];return}x[key]=v;if(key==='buy')x.sel=null;store();drawList()};d.append(l,e)};
+ const inp=t=>()=>{const e=document.createElement('input');e.type=t;return e};
+ const sel=id=>()=>{const e=document.createElement('select');opts(id).forEach(([v,t])=>e.add(new Option(t,v)));return e};
+ add('開催日','date',inp('date'));add('競馬場','place',sel('place'));add('レース','race',sel('race'));add('レース名','rname',inp('text'));
+ add('頭数','heads',sel('heads'),true);add('式別','type',sel('type'));add('買い目','buy',inp('text'));add('メモ','memo',inp('text'));
+ if(!x.combos){add('点数','pts',inp('number'),true);add('1点（円）','price',inp('number'),true)}
+ return d}
+function splitItem(x){const i=list.indexOf(x);if(i<0||!x.combos||x.combos.length<2)return;
+ const n=x.combos.map(([key,a])=>({date:x.date,place:x.place,race:x.race,rname:x.rname,heads:x.heads,type:x.type,buy:key,pts:1,price:a,at:x.at,combos:[[key,a]],memo:x.memo||'',done:x.done,sel:{mode:'f',g:key.split('-').map(v=>[+v])}}));
+ list.splice(i,1,...n);store();drawList()}
+function drawList(){
+ list.sort((a,b)=>(a.date+a.place).localeCompare(b.date+b.place)||parseInt(a.race)-parseInt(b.race));
+ HEADS={};
+ sumText();
+ const build=x=>{
+  const c=document.createElement('div');c.className='card item'+(x.done?' done':'');
+  const t=document.createElement('div');t.style.whiteSpace='pre-line';t.textContent=text(x);
+  const upd=()=>{t.textContent=text(x);sumText()};
+  const mk=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;c.append(b);return b};
+  mk(x.done?'✓ 購入済':'未購入',()=>{x.done=!x.done;store();drawList()});
+  mk('画像',()=>{$('ovimg').src=makeImage(x);$('ov').hidden=false});
+  mk(x.edit?'編集を閉じる':'編集',()=>{x.edit=!x.edit;store();drawList()});
+  if(x.combos)mk(x.open?'組を閉じる':'組ごとに変更',()=>{x.open=!x.open;store();drawList()});
+  if(x.combos&&x.combos.length>1){let s2=false;const sp=mk('1点ずつに分解',()=>{if(!s2){s2=true;sp.textContent='戻せません。もう一度で分解';return}splitItem(x)})}
+  let sure=false;const r=mk('削除',()=>{if(!sure){sure=true;r.textContent='もう一度で削除';return}list.splice(list.indexOf(x),1);store();drawList()});
+  c.prepend(t);
+  if(x.combos&&x.open){
+   const d=document.createElement('div');d.className='detail';
+   const bulk=document.createElement('div');bulk.className='cb';
+   const bi=document.createElement('input');bi.type='number';bi.min=0;bi.step=100;bi.placeholder='金額';bi.setAttribute('inputmode','numeric');
+   const bb=document.createElement('button');bb.textContent='全て同額に';
+   bb.onclick=()=>{if(bi.value==='')return;x.combos.forEach(k=>k[1]=+bi.value);store();drawList()};
+   bulk.append(bi,bb);d.append(bulk);
+   const ar=document.createElement('div');ar.className='cb';
+   const ai=document.createElement('input');ai.placeholder='追加する組 例 5-6-7';ai.style.width='auto';ai.style.flex='1';
+   const ab=document.createElement('button');ab.textContent='組を追加';
+   ab.onclick=()=>{const key=ai.value.trim().replace(/[\s,、ー－―]+/g,'-');if(!/^\d+(-\d+)*$/.test(key)||x.combos.some(c=>c[0]===key))return;x.combos.push([key,x.price||100]);store();drawList()};
+   ar.append(ai,ab);d.append(ar);
+   x.combos.forEach((k,i)=>{const row=document.createElement('div');row.className='cb';
+    const s=document.createElement('span');s.textContent=k[0];
+    const inp=document.createElement('input');inp.type='number';inp.min=0;inp.step=100;inp.value=k[1];inp.setAttribute('inputmode','numeric');
+    inp.oninput=()=>{k[1]=Math.max(0,+inp.value||0);store();upd()};
+    const del=document.createElement('button');del.textContent='✕';del.onclick=()=>{x.combos.splice(i,1);store();drawList()};
+    row.append(s,inp,del);d.append(row)});
+   c.append(d)}
+  if(x.edit)c.append(editPanel(x));
+  return c};
+ const nodes=[];let last=null;
+ list.forEach(x=>{const k=rkey(x);if(k!==last){last=k;nodes.push(header(k,x))}nodes.push(build(x))});
+ $('items').replaceChildren(...nodes);
+ refreshDiff();tab();rinfo()}
+$('ovs').onclick=async()=>{try{const bl=await (await fetch($('ovimg').src)).blob(),f=new File([bl],'keiba.png',{type:'image/png'});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+ const a=document.createElement('a');a.href=$('ovimg').src;a.download='keiba.png';a.click()}catch(e){}};
+$('ovx').onclick=()=>{$('ov').hidden=true};
+$('save').onclick=()=>{const f=S.form;
+ if(!(+f.pts>=1&&+f.price>=100)){$('msg').textContent='点数と金額を入れてください。';return}
+ const keys=S.pending&&S.pending.length===+f.pts?S.pending:null;
+ list.push({...f,pts:+f.pts,price:+f.price,at:stamp(),combos:keys?keys.map(k=>[k,+f.price]):null});
+ S.pending=null;store();$('msg').textContent='追加しました。「画像」で保存できます。';f.buy='';f.memo='';fill();drawList()};
+$('copy').onclick=()=>navigator.clipboard.writeText(list.map(x=>text(x,true)).join('\n\n')).then(()=>$('msg').textContent='コピーしました。').catch(()=>$('msg').textContent='コピーできませんでした。');
+let LASTADD=null;
+const cmpKey=(a,b)=>{const x=a.split('-').map(Number),y=b.split('-').map(Number);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return 0};
+function quickAdd(type){
+ const keys=[...(LAST[type]||[])].sort(cmpKey);if(!keys.length)return;
+ const sel=cur(),f=S.form,price=Math.max(100,+S.yen||100);
+ const names=S.k===1?['馬番 '+sel[0].join('・')]:S.mode==='f'?sel.map((a,i)=>i+1+'着 '+a.join('・')):S.mode==='b'?['ボックス '+sel[0].join('・')]:['軸 '+sel[0].join('・'),'相手 '+sel[1].join('・')];
+ const buy=names.join(' / ')+(S.mode==='n'&&(type==='3連単'||type==='馬単')?'（マルチ）':'');
+ const it={date:f.date,place:f.place,race:f.race,rname:f.rname,heads:S.n,type,buy,pts:keys.length,price,at:stamp(),combos:keys.map(k=>[k,price]),memo:'',sel:{mode:S.mode,g:sel.map(a=>[...a].sort((p,q)=>p-q))}};
+ list.push(it);LASTADD=it;store();drawList();
+ const q=$('qmsg'),s=document.createElement('span'),u=document.createElement('button');
+ s.className='pm ok';s.textContent=`✓ 登録 ${f.place}${f.race} ${type} ${keys.length}点 ${yen(keys.length*price)}`;
+ u.textContent='取消';u.className='add';u.onclick=()=>{const i=list.indexOf(LASTADD);if(i>=0){list.splice(i,1);store();drawList()}q.replaceChildren()};
+ q.replaceChildren(s,u)}
+$('rtog').onclick=()=>{S.raceOpen=!S.raceOpen;raceSum()};
+const step=d=>{const n=parseInt(S.form.race)+d;if(n<1||n>12)return;S.form.race=n+'R';S.form.rname='';S.sel={};$('qmsg').replaceChildren();fill();draw()};
+$('rprev').onclick=()=>step(-1);$('rnext').onclick=()=>step(1);
+$('defb').value=B.def||'';$('defb').oninput=()=>{B.def=Math.max(0,+$('defb').value||0);saveB();drawList()};
+fill();drawList();
+if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></body></html>
