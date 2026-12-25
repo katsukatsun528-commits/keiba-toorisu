@@ -38,9 +38,10 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 .gh{margin-top:14px;background:var(--bg)}.pm{font-weight:700;margin-top:6px}.pm.ok{color:var(--ac)}.pm.ng{color:var(--ng)}
 #qres .row{padding:7px 0;border-bottom:1px solid var(--line);margin:0}#qres .row b{font-size:22px}.qh{margin-top:14px;font-weight:700;color:var(--ac)}.qh:first-child{margin-top:0}
 .st{display:flex;align-items:center;gap:10px;margin-top:10px}.st span{width:44px;font-weight:700}.st b{flex:1;text-align:center;font-size:26px}.st button{width:56px;min-height:48px;font-size:24px}
+.g9{grid-template-columns:repeat(9,1fr);gap:4px}.g9 button{min-height:38px;padding:0;font-size:15px}
 .add{min-height:32px;padding:0 10px;margin-left:8px;font-size:13px}
 </style></head><body>
-<h1>競馬 通り数計算</h1><small>v1.2.0（2026-12-25）</small>
+<h1>競馬 通り数計算</h1><small>v1.2.1（2026-12-25）</small>
 <div class="card" id="raceCard">
 <div class="head"><b id="rsum"></b><span><button class="add" id="rprev">◀</button><button class="add" id="rnext">次のR ▶</button><button class="add" id="rtog">変更</button></span></div>
 <div class="f" id="rbody" hidden style="margin-top:8px">
@@ -349,11 +350,14 @@ function formCalc(a,b,c,ov){
  return {tan:tan.size,fu:fu.size}}
 function drawForm(){
  const F=S.f,y=Math.max(0,+S.qy||0),fm=x=>x.toLocaleString('ja-JP'),sv=()=>{if(typeof saveS==='function')saveS()};
- const row=(label,k,mn)=>{const r=document.createElement('div');r.className='st';const l=document.createElement('span');l.textContent=label;
-  const m=document.createElement('button');m.textContent='−';m.onclick=()=>{F[k]=Math.max(mn,F[k]-1);sv();drawForm()};
-  const v=document.createElement('b');v.textContent=F[k]===0?'なし':F[k]+'頭';
-  const q=document.createElement('button');q.textContent='＋';q.onclick=()=>{F[k]=Math.min(18,F[k]+1);sv();drawForm()};
-  r.append(l,m,v,q);return r};
+ const row=(label,k,mn)=>{const w=document.createElement('div');w.style.marginTop='12px';
+  const hd=document.createElement('div');hd.className='head';const l=document.createElement('b');l.textContent=label;
+  const bar=document.createElement('span'),v=document.createElement('span');v.style.cssText='font-weight:700;font-size:18px;display:inline-block;min-width:3.2em;text-align:right';v.textContent=F[k]===0?'なし':F[k]+'頭';bar.append(v);
+  if(mn===0){const n=document.createElement('button');n.className='add';n.textContent='なし';n.setAttribute('aria-pressed',F[k]===0);n.onclick=()=>{F[k]=0;sv();drawForm()};bar.append(n)}
+  hd.append(l,bar);
+  const g=document.createElement('div');g.className='grid g9';
+  for(let n=1;n<=18;n++){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',F[k]===n);b.onclick=()=>{F[k]=n;sv();drawForm()};g.append(b)}
+  w.append(hd,g);return w};
  $('fsteps').replaceChildren(row('1着','a',1),row('2着','b',1),row('3着','c',0));
  const tg=(t,k)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',!!F[k]);b.onclick=()=>{F[k]=!F[k];sv();drawForm()};return b};
  $('ftog').replaceChildren(tg('マルチ','multi'),tg('同じ馬を重ねる','ov'));
