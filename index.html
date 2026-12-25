@@ -41,7 +41,7 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 .g9{grid-template-columns:repeat(9,1fr);gap:4px}.g9 button{min-height:38px;padding:0;font-size:15px}
 .add{min-height:32px;padding:0 10px;margin-left:8px;font-size:13px}
 </style></head><body>
-<h1>競馬 通り数計算</h1><small>v1.2.1（2026-12-25）</small>
+<h1>競馬 通り数計算</h1><small>v1.2.2（2026-12-25）</small> <button id="upd" class="add" style="margin-left:8px">最新版に更新</button>
 <div class="card" id="raceCard">
 <div class="head"><b id="rsum"></b><span><button class="add" id="rprev">◀</button><button class="add" id="rnext">次のR ▶</button><button class="add" id="rtog">変更</button></span></div>
 <div class="f" id="rbody" hidden style="margin-top:8px">
@@ -381,5 +381,6 @@ $('qy').value=S.qy;$('qy').oninput=e=>{S.qy=e.target.value;drawQuick()};
 drawQuick();
 $('defb').value=B.def||'';$('defb').oninput=()=>{B.def=Math.max(0,+$('defb').value||0);saveB();drawList()};
 fill();drawList();
+$('upd').onclick=async()=>{try{if(navigator.serviceWorker){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()))}const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}location.reload()};
 if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
