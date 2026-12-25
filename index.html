@@ -36,9 +36,11 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 .cb{display:flex;gap:6px;align-items:center;margin-top:6px}.cb span{flex:1}.cb input{width:96px}
 .item .cb button{min-height:36px;padding:0 10px;margin:0}.detail{margin-top:8px}
 .gh{margin-top:14px;background:var(--bg)}.pm{font-weight:700;margin-top:6px}.pm.ok{color:var(--ac)}.pm.ng{color:var(--ng)}
+#qres .row{padding:7px 0;border-bottom:1px solid var(--line);margin:0}#qres .row b{font-size:22px}.qh{margin-top:14px;font-weight:700;color:var(--ac)}.qh:first-child{margin-top:0}
+.st{display:flex;align-items:center;gap:10px;margin-top:10px}.st span{width:44px;font-weight:700}.st b{flex:1;text-align:center;font-size:26px}.st button{width:56px;min-height:48px;font-size:24px}
 .add{min-height:32px;padding:0 10px;margin-left:8px;font-size:13px}
 </style></head><body>
-<h1>競馬 通り数計算</h1><small>v1.0.0（2026-12-22）</small>
+<h1>競馬 通り数計算</h1><small>v1.2.0（2026-12-25）</small>
 <div class="card" id="raceCard">
 <div class="head"><b id="rsum"></b><span><button class="add" id="rprev">◀</button><button class="add" id="rnext">次のR ▶</button><button class="add" id="rtog">変更</button></span></div>
 <div class="f" id="rbody" hidden style="margin-top:8px">
@@ -60,6 +62,16 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 <div id="rows"></div>
 <div class="card head"><span>1点の金額（円）</span><input id="yen" type="number" min="100" step="100" value="100" inputmode="numeric"></div>
 <div class="res"><div id="out"></div></div>
+</div>
+<div id="quickView" hidden>
+<div class="card"><div class="qh" style="margin:0 0 4px">着順ごとの頭数（フォーメーション）</div>
+<div id="fsteps"></div><div class="seg" id="ftog" style="margin-top:12px"></div>
+<div id="fnote" style="margin-top:10px"></div></div>
+<div class="card head"><span>1点の金額（円）</span><input id="qy" type="number" min="100" step="100" inputmode="numeric"></div>
+<div class="card" id="fres"></div>
+<div class="card"><div class="head"><span>BOX・固定の早見表（頭数をえらぶ）</span><b id="qn"></b></div><div class="grid" id="qgrid" style="margin-top:8px"></div>
+<small style="display:block;margin-top:8px">出走頭数、またはBOXで買う頭数です。</small></div>
+<div class="card" id="qres"></div>
 </div>
 <div id="listView" hidden>
 <small>手入力で追加（レース情報は一番上の欄）</small>
@@ -148,7 +160,8 @@ S.form=Object.assign({date:`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(
 const fill=()=>{FIELDS.forEach(i=>$(i).value=S.form[i]);rinfo();raceSum()};
 function raceSum(){const f=S.form;$('rsum').textContent=`${f.date.slice(5)} ${f.place}${f.race} ${f.rname}`;$('rbody').hidden=!S.raceOpen;$('rtog').textContent=S.raceOpen?'閉じる':'変更'}
 FIELDS.forEach(i=>$(i).oninput=()=>{S.form[i]=$(i).value;if(i==='buy'||i==='pts')S.pending=null;rinfo();raceSum();saveS()});
-function tab(){seg('tabs',[['c','通り数計算'],['l','購入リスト（'+list.length+'）']],S.tab||'c',v=>{S.tab=v;queueMicrotask(tab);scrollTo(0,0)});$('calcView').hidden=S.tab==='l';$('listView').hidden=S.tab!=='l'}
+function tab(){seg('tabs',[['q','頭数'],['c','馬番・登録'],['l','購入リスト（'+list.length+'）']],S.tab||'q',v=>{S.tab=v;queueMicrotask(tab);scrollTo(0,0)});
+ $('calcView').hidden=S.tab!=='c';$('quickView').hidden=!(S.tab==='q'||!S.tab);$('listView').hidden=S.tab!=='l';$('raceCard').hidden=S.tab==='q'||!S.tab}
 let B={def:0,by:{}},HEADS={};try{B=Object.assign(B,JSON.parse(localStorage.getItem('keiba-budget')))}catch(e){}
 const saveB=()=>{try{localStorage.setItem('keiba-budget',JSON.stringify(B))}catch(e){}};
 const rkey=x=>`${x.date}|${x.place}|${x.race}`;
@@ -324,6 +337,44 @@ function quickAdd(type){
 $('rtog').onclick=()=>{S.raceOpen=!S.raceOpen;raceSum()};
 const step=d=>{const n=parseInt(S.form.race)+d;if(n<1||n>12)return;S.form.race=n+'R';S.form.rname='';S.sel={};$('qmsg').replaceChildren();fill();draw()};
 $('rprev').onclick=()=>step(-1);$('rnext').onclick=()=>step(1);
+const Pm=(n,k)=>{let r=1;for(let i=0;i<k;i++)r*=Math.max(0,n-i);return r};
+const Cm=(n,k)=>{if(n<k||n<0)return 0;let r=1;for(let i=0;i<k;i++)r=r*(n-i)/(i+1);return Math.round(r)};
+S.q=S.q||18;S.qy=S.qy||100;S.f=Object.assign({a:2,b:3,c:5,multi:false,ov:true},S.f);
+const rg=(s,n)=>Array.from({length:n},(_,i)=>s+i+1);
+function formCalc(a,b,c,ov){
+ const A=rg(0,a),B=ov?rg(0,b):rg(a,b),C=c?(ov?rg(0,c):rg(a+b,c)):null,tan=new Set(),fu=new Set();
+ for(const x of A)for(const y of B){if(y===x)continue;
+  if(!C){tan.add(x+'-'+y);fu.add(x<y?x+'-'+y:y+'-'+x);continue}
+  for(const z of C){if(z===x||z===y)continue;tan.add(x+'-'+y+'-'+z);fu.add([x,y,z].sort((p,q)=>p-q).join('-'))}}
+ return {tan:tan.size,fu:fu.size}}
+function drawForm(){
+ const F=S.f,y=Math.max(0,+S.qy||0),fm=x=>x.toLocaleString('ja-JP'),sv=()=>{if(typeof saveS==='function')saveS()};
+ const row=(label,k,mn)=>{const r=document.createElement('div');r.className='st';const l=document.createElement('span');l.textContent=label;
+  const m=document.createElement('button');m.textContent='−';m.onclick=()=>{F[k]=Math.max(mn,F[k]-1);sv();drawForm()};
+  const v=document.createElement('b');v.textContent=F[k]===0?'なし':F[k]+'頭';
+  const q=document.createElement('button');q.textContent='＋';q.onclick=()=>{F[k]=Math.min(18,F[k]+1);sv();drawForm()};
+  r.append(l,m,v,q);return r};
+ $('fsteps').replaceChildren(row('1着','a',1),row('2着','b',1),row('3着','c',0));
+ const tg=(t,k)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',!!F[k]);b.onclick=()=>{F[k]=!F[k];sv();drawForm()};return b};
+ $('ftog').replaceChildren(tg('マルチ','multi'),tg('同じ馬を重ねる','ov'));
+ const A=rg(0,F.a),B=F.ov?rg(0,F.b):rg(F.a,F.b),C=F.c?(F.ov?rg(0,F.c):rg(F.a+F.b,F.c)):null;
+ $('fnote').replaceChildren(...[(F.multi?'マルチ　':'')+[A,B,C].filter(Boolean).map(cs).join('ー'),F.ov?'少ない着順の馬が、多い着順にも入る形で数えます。':'着順ごとに別々の馬として数えます。'].map((t,i)=>{const d=document.createElement(i?'small':'div');d.textContent=t;if(!i)d.style.cssText='font-weight:700;overflow-wrap:anywhere';return d}));
+ const r=formCalc(F.a,F.b,F.c,F.ov);
+ const rows=F.c?[[F.multi?'3連単（マルチ）':'3連単',F.multi?r.fu*6:r.tan],['3連複',r.fu]]:[[F.multi?'馬単（マルチ）':'馬単',F.multi?r.fu*2:r.tan],['馬連・ワイド',r.fu]];
+ $('fres').replaceChildren(...rows.map(([l,c])=>{const d=document.createElement('div');d.className='row';d.style.padding='8px 0';const s=document.createElement('span'),v=document.createElement('span'),b=document.createElement('b'),u=document.createElement('small');
+  s.textContent=l;b.textContent=fm(c);u.textContent=` 通り　${fm(c*y)}円`;v.append(b,u);d.append(s,v);return d}))}
+function drawQuick(){
+ drawForm();
+ const N=S.q,f=x=>x.toLocaleString('ja-JP'),y=Math.max(0,+S.qy||0);
+ $('qgrid').replaceChildren(...[...Array(17)].map((_,i)=>{const n=i+2,b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',n===N);b.onclick=()=>{S.q=n;if(typeof saveS==='function')saveS();drawQuick()};return b}));
+ $('qn').textContent=N+'頭';
+ const rows=[['全部（BOX）',[['3連単',Pm(N,3)],['3連複',Cm(N,3)],['馬単',Pm(N,2)],['馬連・ワイド',Cm(N,2)],['単勝・複勝（それぞれ）',N]]],
+  ['固定して流す（出走'+N+'頭のうち）',[['3連単　1着固定',Pm(N-1,2)],['3連単　1・2着固定',Math.max(0,N-2)],['3連複　1頭軸',Cm(N-1,2)],['3連複　2頭軸',Math.max(0,N-2)],['馬単　1着固定',Math.max(0,N-1)],['馬連・ワイド　1頭軸',Math.max(0,N-1)]]]];
+ $('qres').replaceChildren(...rows.flatMap(([t,a])=>{const h=document.createElement('div');h.className='qh';h.textContent=t;
+  return [h,...a.map(([l,c])=>{const r=document.createElement('div');r.className='row';const s=document.createElement('span'),v=document.createElement('span'),b=document.createElement('b'),u=document.createElement('small');
+   s.textContent=l;b.textContent=f(c);u.textContent=` 通り　${f(c*y)}円`;v.append(b,u);r.append(s,v);return r})]}))}
+$('qy').value=S.qy;$('qy').oninput=e=>{S.qy=e.target.value;drawQuick()};
+drawQuick();
 $('defb').value=B.def||'';$('defb').oninput=()=>{B.def=Math.max(0,+$('defb').value||0);saveB();drawList()};
 fill();drawList();
 if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)navigator.serviceWorker.register('./sw.js').catch(()=>{});
