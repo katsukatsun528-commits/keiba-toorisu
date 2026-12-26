@@ -33,6 +33,7 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 .wide{width:100%;margin-top:10px}
 .item{margin-top:8px}.item div{margin-bottom:4px;overflow-wrap:anywhere}.item button{padding:0 14px;margin-right:8px}
 .done{opacity:.55}
+.sr{border-top:1px solid var(--line);padding:10px 0 2px;margin-top:10px}.sr b{font-size:16px}.sr .sm{color:var(--sub);font-size:13px;margin:2px 0 6px}.sr button{min-height:36px;padding:0 12px;margin:0 6px 6px 0}
 #toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);transition:transform .25s;z-index:60;background:var(--ac);color:var(--on);border-radius:14px;padding:12px 16px;width:min(92vw,480px);box-shadow:0 6px 24px #0006;font-weight:700;font-size:17px;display:flex;gap:10px;align-items:center}
 #toast.on{transform:translate(-50%,0)}#toast span{flex:1}#toast small{display:block;font-weight:400;color:inherit;opacity:.9;font-size:13px;margin-top:2px}
 #toast button{min-height:36px;padding:0 12px;background:#fff3;color:inherit;border-color:#fff8}
@@ -48,7 +49,7 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 .g9{grid-template-columns:repeat(9,1fr);gap:4px}.g9 button{min-height:38px;padding:0;font-size:15px}
 .add{min-height:32px;padding:0 10px;margin-left:8px;font-size:13px}
 </style></head><body>
-<h1>競馬 通り数計算</h1><small>v1.2.7（2026-12-26）</small> <button id="upd" class="add" style="margin-left:8px">最新版に更新</button>
+<h1>競馬 通り数計算</h1><small>v1.3.0（2026-12-26）</small> <button id="upd" class="add" style="margin-left:8px">最新版に更新</button>
 <div class="card" id="raceCard">
 <div class="head"><b id="rsum"></b><span><button class="add" id="rprev">◀</button><button class="add" id="rnext">次のR ▶</button><button class="add" id="rtog">変更</button></span></div>
 <div class="f" id="rbody" hidden style="margin-top:8px">
@@ -97,6 +98,13 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 <small id="msg"></small>
 <div class="card head"><span>1レースの予算（初期値）</span><input id="defb" type="number" min="0" step="1000" inputmode="numeric" placeholder="未設定"></div>
 <div class="card head"><span id="sum"></span><button id="copy" class="add">コピー</button></div>
+<div class="card" id="st"><b>買い目のまとめを保存</b>
+<small style="display:block;margin:4px 0 8px">名前をつけて保存しておくと、あとで開けます。保存して空にすれば、次の買い目を別に作れます。</small>
+<div class="cb" style="display:flex;gap:6px;margin-bottom:6px"><input id="stname" placeholder="名前 例：有馬記念 本線" style="flex:1;min-width:0"></div>
+<select id="stscope" style="width:100%;min-height:40px;margin-bottom:6px"></select>
+<button id="stsave" class="add">保存</button> <button id="stclear" class="add">保存して空にする</button>
+<small id="stmsg" style="display:block;margin-top:6px"></small>
+<div id="stlist"></div></div>
 <div class="card" id="bk"><b>バックアップ</b>
 <small id="bkinfo" style="display:block;margin:4px 0 8px"></small>
 <button id="bkout" class="add">書き出す（ファイルに保存）</button> <button id="bkin" class="add">読み込む</button>
@@ -316,7 +324,7 @@ function view(x){
  if(x.memo)out.push(d('it1',[tx('メモ：'+x.memo)]));
  return out}
 function drawList(){
- bkInfo();
+ bkInfo();drawSets();
  list.sort((a,b)=>(a.date+a.place).localeCompare(b.date+b.place)||parseInt(a.race)-parseInt(b.race));
  HEADS={};
  sumText();
@@ -361,10 +369,53 @@ $('ovs').onclick=async()=>{try{const bl=await (await fetch($('ovimg').src)).blob
  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
  const a=document.createElement('a');a.href=$('ovimg').src;a.download='keiba.png';a.click()}catch(e){}};
 const bkStamp=()=>{const d=new Date();return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`};
+var SETS=null;const SK='keiba-sets';
+try{SETS=JSON.parse(localStorage.getItem(SK))}catch(e){}if(!Array.isArray(SETS))SETS=[];
+const saveSets=()=>{try{localStorage.setItem(SK,JSON.stringify(SETS))}catch(e){$('stmsg').textContent='この端末に保存できませんでした。'}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const isCur=x=>{const f=S.form;return x.date===f.date&&x.place===f.place&&x.race===f.race};
+const scopeItems=sc=>sc==='all'?list:list.filter(isCur);
+function drawSets(){if(!SETS||!$('stscope'))return;
+ const f=S.form,cur=$('stscope').value||'race';
+ $('stscope').replaceChildren(...[['race',`このレースだけ（${f.place}${f.race}　${scopeItems('race').length}件）`],['all',`リスト全体（${list.length}件）`]].map(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;return o}));
+ $('stscope').value=cur;
+ const d=(c,t)=>{const e=document.createElement('div');e.className=c;if(t!=null)e.textContent=t;return e};
+ const rows=SETS.map((s,i)=>{
+  const r=d('sr');const races=new Set(s.items.map(rkey)).size;
+  r.append(d('',null));r.firstChild.append(Object.assign(document.createElement('b'),{textContent:s.name}));
+  r.append(d('sm',`${s.at}　${s.scope==='all'?races+'レース':s.items[0]?s.items[0].place+s.items[0].race:''}　${s.items.reduce((a,x)=>a+pts(x),0)}点　${yen(s.items.reduce((a,x)=>a+amt(x),0))}`));
+  const mk=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;r.append(b);return b};
+  mk('開く（追加）',()=>openSet(s,false));
+  let a=false;const rb=mk('入れ替えて開く',()=>{
+   if(!a&&s.items.some(x=>list.some(y=>rkey(y)===rkey(x)))){a=true;rb.textContent='今の同じレースを消して開く？';return}openSet(s,true)});
+  let c=false;const db=mk('削除',()=>{if(!c){c=true;db.textContent='もう一度で削除';return}SETS.splice(i,1);saveSets();drawSets()});
+  return r});
+ $('stlist').replaceChildren(...(rows.length?rows:[d('sm','保存したまとめはまだありません。')]))}
+function openSet(s,replace){
+ if(replace){const ks=new Set(s.items.map(rkey));for(let i=list.length-1;i>=0;i--)if(ks.has(rkey(list[i])))list.splice(i,1)}
+ list.push(...clone(s.items));Object.assign(B.by,s.budget||{});
+ store();saveB();drawList();tab();
+ toast('開きました',`${s.name}（${s.items.length}件）`)}
+let stSure=false;
+function doSave(clear){const sc=$('stscope').value,its=scopeItems(sc);
+ if(!its.length){$('stmsg').textContent='保存する買い目がありません。';return}
+ const f=S.form,name=($('stname').value.trim()||(sc==='all'?'全体 '+stamp():`${f.place}${f.race} ${f.rname||''}`.trim()));
+ const ex=SETS.findIndex(s=>s.name===name);
+ if(ex>=0&&!stSure){stSure=true;$('stmsg').textContent=`「${name}」は保存済みです。もう一度押すと上書きします。`;setTimeout(()=>stSure=false,6000);return}
+ stSure=false;
+ const items=its.map(x=>{const c=clone(x);delete c.open;delete c.edit;return c});
+ const bud={};new Set(items.map(rkey)).forEach(k=>{if(B.by[k]>0)bud[k]=B.by[k]});
+ const s={name,at:stamp(),scope:sc,items,budget:bud};
+ if(ex>=0)SETS[ex]=s;else SETS.unshift(s);saveSets();
+ if(clear){const ids=new Set(its);for(let i=list.length-1;i>=0;i--)if(ids.has(list[i]))list.splice(i,1);store();drawList();tab()}
+ $('stname').value='';$('stmsg').textContent='';drawSets();
+ toast('保存しました',`${name}（${items.length}件）`+(clear?'　リストを空にしました':''))}
+$('stsave').onclick=()=>doSave(false);$('stclear').onclick=()=>doSave(true);
+$('stscope').onchange=()=>{};
 function bkInfo(){let t='';try{t=localStorage.getItem('keiba-lastbk')||''}catch(e){}
  $('bkinfo').textContent=`登録 ${list.length}件。`+(t?`最後のバックアップ：${t}`:'まだバックアップしていません。端末内だけに保存されています。')}
 $('bkout').onclick=async()=>{
- const data=JSON.stringify({app:'keiba-toorisu',ver:1,at:stamp(),list,budget:B},null,1);
+ const data=JSON.stringify({app:'keiba-toorisu',ver:2,at:stamp(),list,budget:B,sets:SETS},null,1);
  const name=`keiba-backup-${bkStamp()}.json`,f=new File([data],name,{type:'application/json'});
  try{
   if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]})}
@@ -380,6 +431,7 @@ $('bkfile').onchange=async()=>{const f=$('bkfile').files[0];if(!f)return;
   if(d.app!=='keiba-toorisu'||!Array.isArray(d.list))throw 0;
   list.length=0;list.push(...d.list);
   B.def=(d.budget&&+d.budget.def)||0;B.by=(d.budget&&d.budget.by)||{};
+  if(Array.isArray(d.sets)){SETS.length=0;SETS.push(...d.sets);saveSets()}
   store();saveB();drawList();tab();bkInfo();
   $('bkmsg').textContent=`読み込みました：${list.length}件`;toast('読み込みました',`${list.length}件を復元しました`)}
  catch(e){$('bkmsg').textContent='このファイルは読み込めません。書き出したバックアップを選んでください。'}};
