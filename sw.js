@@ -1,5 +1,5 @@
 // オフライン用。ネットにつながっているときは常に最新を取りに行き、つながらないときだけ保存分を使います。
-const C='keiba-toorisu-v1.2.3';
+const C='keiba-toorisu-v1.2.7';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>Promise.all(FILES.map(f=>c.add(new Request(f,{cache:'reload'}))))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
