@@ -33,6 +33,8 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 .wide{width:100%;margin-top:10px}
 .item{margin-top:8px}.item div{margin-bottom:4px;overflow-wrap:anywhere}.item button{padding:0 14px;margin-right:8px}
 .done{opacity:.55}
+.ar{display:flex;align-items:center;gap:6px;margin:6px 0 8px;flex-wrap:wrap}.ar input{width:96px;min-height:40px;text-align:right;padding:0 8px}.ar button{min-height:40px!important;margin:0!important}.ar .mix{color:var(--sub);font-size:13px}
+.kb{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px}.kb .bn{width:22px;height:22px;font-size:12px;margin:0}.kb .bn.w{font-size:10px}.kb .bs{width:8px;height:2px;margin:0 3px}
 .sr{border-top:1px solid var(--line);padding:10px 0 2px;margin-top:10px}.sr b{font-size:16px}.sr .sm{color:var(--sub);font-size:13px;margin:2px 0 6px}.sr button{min-height:36px;padding:0 12px;margin:0 6px 6px 0}
 #toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);transition:transform .25s;z-index:60;background:var(--ac);color:var(--on);border-radius:14px;padding:12px 16px;width:min(92vw,480px);box-shadow:0 6px 24px #0006;font-weight:700;font-size:17px;display:flex;gap:10px;align-items:center}
 #toast.on{transform:translate(-50%,0)}#toast span{flex:1}#toast small{display:block;font-weight:400;color:inherit;opacity:.9;font-size:13px;margin-top:2px}
@@ -49,7 +51,7 @@ select,input{padding:6px 8px}input{width:90px;text-align:right}
 .g9{grid-template-columns:repeat(9,1fr);gap:4px}.g9 button{min-height:38px;padding:0;font-size:15px}
 .add{min-height:32px;padding:0 10px;margin-left:8px;font-size:13px}
 </style></head><body>
-<h1>競馬 通り数計算</h1><small>v1.3.0（2026-12-26）</small> <button id="upd" class="add" style="margin-left:8px">最新版に更新</button>
+<h1>競馬 通り数計算</h1><small>v1.3.1（2026-12-26）</small> <button id="upd" class="add" style="margin-left:8px">最新版に更新</button>
 <div class="card" id="raceCard">
 <div class="head"><b id="rsum"></b><span><button class="add" id="rprev">◀</button><button class="add" id="rnext">次のR ▶</button><button class="add" id="rtog">変更</button></span></div>
 <div class="f" id="rbody" hidden style="margin-top:8px">
@@ -340,6 +342,19 @@ function drawList(){
   if(x.combos&&x.combos.length>1){let s2=false;const sp=mk('1点ずつに分解',()=>{if(!s2){s2=true;sp.textContent='戻せません。もう一度で分解';return}splitItem(x)})}
   let sure=false;const r=mk('削除',()=>{if(!sure){sure=true;r.textContent='もう一度で削除';return}list.splice(list.indexOf(x),1);store();drawList()});
   c.prepend(t);
+  {const ar=document.createElement('div');ar.className='ar';
+   const vals=x.combos?[...new Set(x.combos.map(k=>k[1]))]:[+x.price];
+   const lb=document.createElement('span');lb.textContent='1点の金額';
+   const inp=document.createElement('input');inp.type='number';inp.min=0;inp.step=100;inp.setAttribute('inputmode','numeric');
+   if(vals.length===1)inp.value=vals[0];else inp.placeholder='いろいろ';
+   const yn=document.createElement('span');yn.textContent='円';
+   const ok=document.createElement('button');ok.textContent='全部この金額に';
+   const go=()=>{if(inp.value==='')return;const v=Math.max(0,+inp.value||0);
+    if(x.combos)x.combos.forEach(k=>k[1]=v);x.price=v;store();drawList();toast('金額を変更しました',`1点 ${yen(v)}　合計 ${yen(amt(x))}`)};
+   ok.onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};
+   ar.append(lb,inp,yn,ok);
+   if(vals.length>1){const m=document.createElement('span');m.className='mix';m.textContent='（組ごとに金額が違います）';ar.append(m)}
+   t.after(ar)}
   if(x.combos&&x.open){
    const d=document.createElement('div');d.className='detail';
    const bulk=document.createElement('div');bulk.className='cb';
@@ -353,7 +368,7 @@ function drawList(){
    ab.onclick=()=>{const key=ai.value.trim().replace(/[\s,、ー－―]+/g,'-');if(!/^\d+(-\d+)*$/.test(key)||x.combos.some(c=>c[0]===key))return;x.combos.push([key,x.price||100]);store();drawList()};
    ar.append(ai,ab);d.append(ar);
    x.combos.forEach((k,i)=>{const row=document.createElement('div');row.className='cb';
-    const s=document.createElement('span');s.textContent=k[0];
+    const s=document.createElement('span');s.className='kb';k[0].split('-').forEach((v,j)=>{if(j){const e=document.createElement('i');e.className='bs';s.append(e)}const e=document.createElement('i');e.className='bn'+(+v>9?' w':'');e.textContent=v;e.style.fontStyle='normal';s.append(e)});
     const inp=document.createElement('input');inp.type='number';inp.min=0;inp.step=100;inp.value=k[1];inp.setAttribute('inputmode','numeric');
     inp.oninput=()=>{k[1]=Math.max(0,+inp.value||0);store();upd()};
     const del=document.createElement('button');del.textContent='✕';del.onclick=()=>{x.combos.splice(i,1);store();drawList()};
